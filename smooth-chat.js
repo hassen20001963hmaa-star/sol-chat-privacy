@@ -23,6 +23,7 @@ window.send=send=async function(){
  i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));
  const tid='tmp'+Date.now()+Math.random().toString(36).slice(2,6);
  const tmp={id:tid,sender:S.user.id,receiver:peer,body:t,kind:'text',created_at:new Date().toISOString()};
+ window.__bcSend&&window.__bcSend(peer,tmp); /* بث فوري قبل الحفظ */
  const arr=(S.msgs[peer]=S.msgs[peer]||[]);arr.push(tmp);
  box.insertAdjacentHTML('beforeend',bubble2(tmp));box.scrollTop=box.scrollHeight;
  last=sig();lastChat=peer;
@@ -37,11 +38,12 @@ window.send=send=async function(){
  let el=box.isConnected?box.querySelector(`[data-id="${tid}"]`):null;
  if(error||!data){
   if(k>=0)a.splice(k,1);if(el)el.remove();
+  window.__bcDrop&&window.__bcDrop(peer,tid);
   toast('تعذر الإرسال');
   const n=document.getElementById('mi');if(n&&!n.value)n.value=t;
   last=sig();return}
  if(k>=0){a[k]=data}else if(!a.some(x=>x.id===data.id)){a.push(data)}
- window.__bcSend&&window.__bcSend(peer,data);
+ window.__bcSend&&window.__bcSend(peer,data,tid);
  if(el){el.setAttribute('data-id',data.id);tick(el,'✓')}
  else{const b2=document.querySelector('#v .m');if(b2&&S.chat===peer&&S.tab==='chats'&&!b2.querySelector(`[data-id="${data.id}"]`)){b2.insertAdjacentHTML('beforeend',bubble2(data));b2.scrollTop=b2.scrollHeight}}
  last=sig()};
@@ -89,12 +91,13 @@ window.loadChats=loadChats=function(){window.__lcUntil=Date.now()+8000;return lc
 /* ضغط الصورة الملغمة قبل الرفع (رفع أسرع) */
 async function shrink(blob){
  try{if(!/^image\//.test(blob.type))return blob;
-  const bm=await createImageBitmap(blob),mx=1280,k=Math.min(1,mx/Math.max(bm.width,bm.height));
-  if(k===1&&blob.size<600000)return blob;
-  const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
-  c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
-  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));
-  return out&&out.size<blob.size?out:blob}catch(e){return blob}}
+ const type=blob.type||'';
+ if(/gif|svg/.test(type))return blob;
+ const b=await createImageBitmap(blob),k=Math.min(1,1200/Math.max(b.width,b.height));
+ const c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(b,0,0,c.width,c.height);b.close&&b.close();
+ const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.75));
+ return out||blob}catch(e){return blob}}
 
 /* صورة ملغمة: البطاقة تظهر فوراً عند المرسل، والصورة تفتح عنده بدون تحميل */
 const sm1=sendMedia;
@@ -138,6 +141,9 @@ const onIn=m=>{
  if(!m||!m.id||!S.user)return;
  const peer=m.sender,a=(S.msgs[peer]=S.msgs[peer]||[]);
  if(a.some(x=>x.id===m.id))return;
+ /* إذا وصلت النسخة المؤقتة قبل، نبدلها بالمحفوظة بدل ما تتكرر */
+ const j=a.findIndex(x=>x.bc&&(m.tmp?x.id===m.tmp:!m.bc&&x.body===m.body));
+ if(j>=0){const old=a[j].id;a[j]=m;const e=$q(`#v .m [data-id="${old}"]`);if(e){e.outerHTML=bubble2(m);last=sig()}return}
  a.push(m);
  const simple=['text','image','voice','once','video'].includes(m.kind||'text')&&!String(m.body||'').startsWith('[[');
  if(m.kind==='once'&&window.__oncePrefetch)window.__oncePrefetch(m);

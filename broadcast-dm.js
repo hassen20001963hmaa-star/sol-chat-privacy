@@ -15,7 +15,12 @@ async function open(p){
  c.on('broadcast',{event:'msg'},({payload:m})=>{
    if(ch!==c||S.chat!==p||!m||!/^[\w-]+$/.test(String(m.id))||typeof m.body!=='string'||m.body.startsWith('[['))return;
    /* المرسل والمستلم من القناة نفسها، وليس من محتوى الرسالة */
-   window.__onIn&&window.__onIn({id:m.id,body:m.body,created_at:m.created_at,kind:'text',sender:p,receiver:me});
+   window.__onIn&&window.__onIn({id:m.id,body:m.body,created_at:m.created_at,kind:'text',sender:p,receiver:me,
+    bc:String(m.id).startsWith('tmp'),tmp:m.tmp});
+  })
+  .on('broadcast',{event:'drop'},({payload:m})=>{ /* فشل الحفظ عند المرسل */
+   const a=S.msgs[p]||[],k=a.findIndex(x=>x.bc&&x.id===(m&&m.id));
+   if(k>=0){const id=a[k].id;a.splice(k,1);const e=document.querySelector(`#v .m [data-id="${id}"]`);if(e)e.remove()}
   })
   .subscribe((st,err)=>{
    if(ch!==c)return;
@@ -24,9 +29,10 @@ async function open(p){
   });
 }
 
-window.__bcSend=(to,row)=>{
+window.__bcDrop=(to,id)=>{if(ch&&ready&&to===peer)ch.send({type:'broadcast',event:'drop',payload:{id}}).catch(()=>{})};
+window.__bcSend=(to,row,tmp)=>{
  if(!ch||!ready||to!==peer||String(row.body).startsWith('[['))return;
- ch.send({type:'broadcast',event:'msg',payload:{id:row.id,body:row.body,created_at:row.created_at}})
+ ch.send({type:'broadcast',event:'msg',payload:{id:row.id,body:row.body,created_at:row.created_at,tmp}})
   .then(r=>{if(r!=='ok')console.warn('broadcast-dm send:',r)},()=>{});
 };
 
